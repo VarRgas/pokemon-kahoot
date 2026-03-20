@@ -14,4 +14,16 @@ export class InMemoryAnswerRepository implements IAnswerRepository {
       (a) => a.playerId === playerId && a.questionId === questionId
     ) ?? null;
   }
+
+  async countByQuestion(questionId: string): Promise<number> {
+    return Array.from(answers.values()).filter(
+      (a) => a.questionId === questionId
+    ).length;
+  }
+
+  async findByQuestion(questionId: string): Promise<Answer[]> {
+    return Array.from(answers.values()).filter(
+      (a) => a.questionId === questionId
+    );
+  }
 }

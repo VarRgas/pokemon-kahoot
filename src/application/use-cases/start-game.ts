@@ -44,6 +44,8 @@ export class StartGameUseCase {
         status: 'playing',
         startedAt: new Date(),
         endedAt: null,
+        roundStartedAt: new Date(),
+        roundLocked: false,
       } as GameSession;
 
       await this.sessionRepository.create(session);
@@ -54,6 +56,8 @@ export class StartGameUseCase {
         status: 'playing',
         startedAt: new Date(),
         endedAt: null,
+        roundStartedAt: new Date(),
+        roundLocked: false,
       };
 
       await this.sessionRepository.update(updatedSession);

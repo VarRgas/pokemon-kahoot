@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { JoinRoomUseCase } from '@/application/use-cases';
-import { InMemoryRoomRepository, InMemoryPlayerRepository } from '@/infra/repositories';
+import { roomRepository, playerRepository } from '@/infra/repositories';
 
-const roomRepository = new InMemoryRoomRepository();
-const playerRepository = new InMemoryPlayerRepository();
+const joinRoomUseCase = new JoinRoomUseCase(roomRepository, playerRepository);
 
 export async function POST(
   request: Request,
@@ -21,8 +20,7 @@ export async function POST(
       );
     }
 
-    const useCase = new JoinRoomUseCase(roomRepository, playerRepository);
-    const result = await useCase.execute({ roomCode: code, playerName });
+    const result = await joinRoomUseCase.execute({ roomCode: code, playerName });
 
     return NextResponse.json({
       playerId: result.playerId,

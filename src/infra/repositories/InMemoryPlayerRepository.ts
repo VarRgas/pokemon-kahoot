@@ -1,5 +1,5 @@
 import { IPlayerRepository } from '../../domain/repositories';
-import { Player, PlayerId, RoomCode } from '../../domain/entities';
+import { Player, PlayerId } from '../../domain/entities';
 
 const players = new Map<PlayerId, Player>();
 
@@ -13,9 +13,9 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
     return players.get(id) ?? null;
   }
 
-  async findByRoom(code: RoomCode): Promise<Player[]> {
+  async findByRoom(roomCode: string): Promise<Player[]> {
     return Array.from(players.values()).filter(
-      (p) => p.roomCode === code.value
+      (p) => p.roomCode === roomCode
     );
   }
 

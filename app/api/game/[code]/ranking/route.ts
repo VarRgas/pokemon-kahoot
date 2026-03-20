@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { GetRankingUseCase } from '@/application/use-cases';
-import { InMemoryPlayerRepository } from '@/infra/repositories';
+import { playerRepository } from '@/infra/repositories';
 
-const playerRepository = new InMemoryPlayerRepository();
 const getRankingUseCase = new GetRankingUseCase(playerRepository);
 
 export async function GET(

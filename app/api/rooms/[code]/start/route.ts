@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { StartGameUseCase } from '@/application/use-cases';
-import { InMemoryRoomRepository, InMemoryGameSessionRepository } from '@/infra/repositories';
+import { roomRepository, sessionRepository } from '@/infra/repositories';
 
-const roomRepository = new InMemoryRoomRepository();
-const sessionRepository = new InMemoryGameSessionRepository();
+const startGameUseCase = new StartGameUseCase(roomRepository, sessionRepository);
 
 export async function POST(
   request: Request,
@@ -20,8 +19,7 @@ export async function POST(
       );
     }
 
-    const useCase = new StartGameUseCase(roomRepository, sessionRepository);
-    const result = await useCase.execute({ roomCode: code, playerId });
+    const result = await startGameUseCase.execute({ roomCode: code, playerId });
 
     return NextResponse.json(result);
   } catch (error) {

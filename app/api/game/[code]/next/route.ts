@@ -1,22 +1,13 @@
 import { NextResponse } from 'next/server';
 import { NextQuestionUseCase } from '@/application/use-cases';
-import {
-  InMemoryRoomRepository,
-  InMemoryPlayerRepository,
-  InMemoryGameSessionRepository,
-  InMemoryQuestionRepository,
-} from '@/infra/repositories';
-
-const roomRepository = new InMemoryRoomRepository();
-const playerRepository = new InMemoryPlayerRepository();
-const sessionRepository = new InMemoryGameSessionRepository();
-const questionRepository = new InMemoryQuestionRepository();
+import { roomRepository, playerRepository, sessionRepository, questionRepository, answerRepository } from '@/infra/repositories';
 
 const nextQuestionUseCase = new NextQuestionUseCase(
   roomRepository,
   playerRepository,
   sessionRepository,
-  questionRepository
+  questionRepository,
+  answerRepository
 );
 
 export async function POST(

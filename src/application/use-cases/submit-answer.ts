@@ -3,8 +3,9 @@ import {
   IPlayerRepository,
   IQuestionRepository,
   IAnswerRepository,
+  IGameSessionRepository,
 } from '../../domain/repositories';
-import { Answer, Question } from '../../domain/entities';
+import { Answer } from '../../domain/entities';
 import { RoomCode } from '../../domain/value-objects';
 
 export interface SubmitAnswerInput {
@@ -18,6 +19,7 @@ export interface SubmitAnswerOutput {
   isCorrect: boolean;
   correctIndex: number;
   selectedIndex: number;
+  roundLocked: boolean;
 }
 
 export class SubmitAnswerUseCase {
@@ -25,7 +27,8 @@ export class SubmitAnswerUseCase {
     private readonly roomRepository: IRoomRepository,
     private readonly playerRepository: IPlayerRepository,
     private readonly questionRepository: IQuestionRepository,
-    private readonly answerRepository: IAnswerRepository
+    private readonly answerRepository: IAnswerRepository,
+    private readonly sessionRepository: IGameSessionRepository
   ) {}
 
   async execute(input: SubmitAnswerInput): Promise<SubmitAnswerOutput> {
@@ -54,6 +57,20 @@ export class SubmitAnswerUseCase {
       throw new Error('Invalid selectedIndex');
     }
 
+    const session = await this.sessionRepository.findByRoomCode(code.toString());
+
+    if (!session) {
+      throw new Error('Session not found');
+    }
+
+    if (session.status !== 'playing') {
+      throw new Error('Game is not active');
+    }
+
+    if (session.roundLocked) {
+      throw new Error('Round has ended. Wait for the next question.');
+    }
+
     const questions = this.questionRepository.findAll();
     const question = questions.find((q) => q.id === input.questionId);
 
@@ -63,6 +80,14 @@ export class SubmitAnswerUseCase {
 
     if (input.selectedIndex < 0 || input.selectedIndex >= question.options.length) {
       throw new Error('Selected index out of range');
+    }
+
+    const roundDuration = question.timeLimit * 1000;
+    const elapsed = Date.now() - (session.roundStartedAt?.getTime() ?? Date.now());
+    const timeIsUp = elapsed >= roundDuration;
+
+    if (timeIsUp) {
+      throw new Error('Time is up! This round has ended.');
     }
 
     const existingAnswer = await this.answerRepository.findByPlayerAndQuestion(
@@ -95,10 +120,21 @@ export class SubmitAnswerUseCase {
       await this.playerRepository.update(updatedPlayer);
     }
 
+    const players = await this.playerRepository.findByRoom(code.toString());
+    const answerCount = await this.answerRepository.countByQuestion(input.questionId);
+
+    const allPlayersAnswered = players.length > 0 && answerCount >= players.length;
+
+    if (allPlayersAnswered) {
+      const lockedSession = { ...session, roundLocked: true };
+      await this.sessionRepository.update(lockedSession);
+    }
+
     return {
       isCorrect,
       correctIndex: question.correctIndex,
       selectedIndex: input.selectedIndex,
+      roundLocked: allPlayersAnswered,
     };
   }
 }

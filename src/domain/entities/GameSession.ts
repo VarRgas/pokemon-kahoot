@@ -1,9 +1,8 @@
-import { Room } from './Room';
-import { Question } from './Question';
-
 export type GameSessionId = string;
 
 export type GameSessionStatus = 'lobby' | 'playing' | 'finished';
+
+export type RoundStatus = 'active' | 'finished';
 
 export interface GameSession {
   id: GameSessionId;
@@ -12,4 +11,6 @@ export interface GameSession {
   status: GameSessionStatus;
   startedAt: Date | null;
   endedAt: Date | null;
+  roundStartedAt: Date | null;
+  roundLocked: boolean;
 }

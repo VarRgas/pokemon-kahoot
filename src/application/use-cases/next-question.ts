@@ -3,6 +3,7 @@ import {
   IPlayerRepository,
   IGameSessionRepository,
   IQuestionRepository,
+  IAnswerRepository,
 } from '../../domain/repositories';
 import { GameSession } from '../../domain/entities';
 import { RoomCode } from '../../domain/value-objects';
@@ -16,6 +17,7 @@ export interface NextQuestionOutput {
   roomCode: string;
   currentQuestionIndex: number;
   status: 'lobby' | 'playing' | 'finished';
+  roundLocked: boolean;
 }
 
 export class NextQuestionUseCase {
@@ -23,7 +25,8 @@ export class NextQuestionUseCase {
     private readonly roomRepository: IRoomRepository,
     private readonly playerRepository: IPlayerRepository,
     private readonly sessionRepository: IGameSessionRepository,
-    private readonly questionRepository: IQuestionRepository
+    private readonly questionRepository: IQuestionRepository,
+    private readonly answerRepository: IAnswerRepository
   ) {}
 
   async execute(input: NextQuestionInput): Promise<NextQuestionOutput> {
@@ -54,6 +57,23 @@ export class NextQuestionUseCase {
       throw new Error('Game not in progress');
     }
 
+    const questions = this.questionRepository.findAll();
+    const question = questions[session.currentQuestionIndex];
+    const players = await this.playerRepository.findByRoom(code.toString());
+    const answers = question ? await this.answerRepository.findByQuestion(question.id) : [];
+    const answerCount = answers.length;
+
+    const roundDuration = question ? question.timeLimit * 1000 : 0;
+    const elapsed = Date.now() - (session.roundStartedAt?.getTime() ?? Date.now());
+    const timeIsUp = elapsed >= roundDuration;
+
+    const allPlayersAnswered = players.length > 0 && answerCount >= players.length;
+    const canAdvance = session.roundLocked || timeIsUp || allPlayersAnswered;
+
+    if (!canAdvance) {
+      throw new Error('Cannot advance. Current round is still active. Wait for all players or time to run out.');
+    }
+
     const totalQuestions = this.questionRepository.count();
     const nextIndex = session.currentQuestionIndex + 1;
 
@@ -65,11 +85,14 @@ export class NextQuestionUseCase {
         currentQuestionIndex: totalQuestions - 1,
         status: 'finished',
         endedAt: new Date(),
+        roundLocked: true,
       };
     } else {
       updatedSession = {
         ...session,
         currentQuestionIndex: nextIndex,
+        roundStartedAt: new Date(),
+        roundLocked: false,
       };
     }
 
@@ -79,6 +102,7 @@ export class NextQuestionUseCase {
       roomCode: code.toString(),
       currentQuestionIndex: updatedSession.currentQuestionIndex,
       status: updatedSession.status,
+      roundLocked: updatedSession.roundLocked,
     };
   }
 }

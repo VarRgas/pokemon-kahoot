@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
 import { GetCurrentQuestionForSessionUseCase } from '@/application/use-cases';
-import { InMemoryGameSessionRepository, InMemoryRoomRepository, InMemoryQuestionRepository } from '@/infra/repositories';
+import { sessionRepository, questionRepository, playerRepository, answerRepository, roomRepository } from '@/infra/repositories';
 import { RoomCode } from '@/domain/value-objects';
-
-const sessionRepository = new InMemoryGameSessionRepository();
-const roomRepository = new InMemoryRoomRepository();
-const questionRepository = new InMemoryQuestionRepository();
 
 const getCurrentQuestionUseCase = new GetCurrentQuestionForSessionUseCase(
   sessionRepository,
-  questionRepository
+  questionRepository,
+  playerRepository,
+  answerRepository
 );
 
 export async function GET(

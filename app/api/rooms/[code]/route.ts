@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { GetLobbyUseCase } from '@/application/use-cases';
-import { InMemoryRoomRepository, InMemoryPlayerRepository } from '@/infra/repositories';
+import { roomRepository, playerRepository } from '@/infra/repositories';
 
-const roomRepository = new InMemoryRoomRepository();
-const playerRepository = new InMemoryPlayerRepository();
+const getLobbyUseCase = new GetLobbyUseCase(roomRepository, playerRepository);
 
 export async function GET(
   request: Request,
@@ -11,8 +10,7 @@ export async function GET(
 ) {
   try {
     const { code } = await params;
-    const useCase = new GetLobbyUseCase(roomRepository, playerRepository);
-    const result = await useCase.execute({ roomCode: code });
+    const result = await getLobbyUseCase.execute({ roomCode: code });
 
     return NextResponse.json(result);
   } catch (error) {

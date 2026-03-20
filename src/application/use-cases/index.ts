@@ -15,4 +15,6 @@ export type { NextQuestionInput, NextQuestionOutput } from './next-question';
 export { SubmitAnswerUseCase } from './submit-answer';
 export type { SubmitAnswerInput, SubmitAnswerOutput } from './submit-answer';
 export { GetRankingUseCase } from './get-ranking';
-export type { GetRankingInput, GetRankingOutput } from './get-ranking';
+export type { GetRankingInput, GetRankingOutput, GetRankingPlayer } from './get-ranking';
+export { LockRoundUseCase } from './lock-round';
+export type { LockRoundInput, LockRoundOutput } from './lock-round';

@@ -26,7 +26,7 @@ export class GetLobbyUseCase {
       throw new Error('Room not found');
     }
 
-    const players = await this.playerRepository.findByRoom(code);
+    const players = await this.playerRepository.findByRoom(code.toString());
 
     return { room, players };
   }

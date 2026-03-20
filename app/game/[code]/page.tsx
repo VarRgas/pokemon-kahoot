@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 
 interface Question {
@@ -16,12 +16,17 @@ interface QuestionData {
   totalQuestions: number;
   sessionStatus: 'lobby' | 'playing' | 'finished';
   hostId: string | null;
+  roundLocked: boolean;
+  remainingTime: number;
+  totalPlayers: number;
+  answeredPlayers: number;
 }
 
 interface AnswerResult {
   isCorrect: boolean;
   correctIndex: number;
   selectedIndex: number;
+  roundLocked: boolean;
 }
 
 interface RankingPlayer {
@@ -46,62 +51,112 @@ export default function GamePage() {
 
   const hasAnswered = useRef(false);
   const answeredQuestionId = useRef<string | null>(null);
+  const isFinished = useRef(false);
+  const localTimer = useRef<number | null>(null);
+  const [displayTime, setDisplayTime] = useState<number>(0);
 
-  async function fetchCurrentQuestion() {
-    try {
-      const res = await fetch(`/api/game/${code}/current`);
-
-      if (!res.ok) {
-        setError('Erro ao buscar pergunta');
-        setIsLoading(false);
-        return;
-      }
-
-      const data = await res.json();
-
-      if (data.question.id !== answeredQuestionId.current) {
-        setSelectedOption(null);
-        setAnswerResult(null);
-        setError('');
-        hasAnswered.current = false;
-      }
-
-      setQuestionData(data);
-
-      if (data.sessionStatus === 'finished') {
-        await fetchRanking();
-      }
-    } catch {
-      setError('Erro ao buscar pergunta');
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  async function fetchRanking() {
+  const fetchRanking = useCallback(async () => {
     try {
       const res = await fetch(`/api/game/${code}/ranking`);
-
       if (!res.ok) return;
-
       const data = await res.json();
       setRanking(data.players);
     } catch {
       // ignore
     }
-  }
+  }, [code]);
+
+  const fetchCurrentQuestion = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/game/${code}/current`);
+
+      if (!res.ok) {
+        const data = await res.json();
+        if (data.error === 'Session not found' || data.error === 'Game not started') {
+          if (!questionData) {
+            setError('Aguardando início do jogo...');
+          }
+        }
+        return;
+      }
+
+      const data: QuestionData = await res.json();
+      const previousQuestionId = answeredQuestionId.current;
+
+      if (data.question.id !== previousQuestionId) {
+        setSelectedOption(null);
+        setAnswerResult(null);
+        setError('');
+        hasAnswered.current = false;
+        answeredQuestionId.current = data.question.id;
+        if (data.remainingTime > 0) {
+          setDisplayTime(data.remainingTime);
+        }
+      }
+
+      setQuestionData(data);
+
+      if (data.roundLocked && data.sessionStatus !== 'finished') {
+        setDisplayTime(0);
+      } else if (data.remainingTime > 0 && data.remainingTime !== displayTime) {
+        setDisplayTime(data.remainingTime);
+      }
+
+      if (data.sessionStatus === 'finished') {
+        if (!isFinished.current) {
+          isFinished.current = true;
+          await fetchRanking();
+        }
+      }
+    } catch {
+      if (!questionData) {
+        setError('Erro ao buscar pergunta');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [code, questionData, displayTime, fetchRanking]);
 
   useEffect(() => {
     fetchCurrentQuestion();
-    const interval = setInterval(fetchCurrentQuestion, 3000);
-    return () => clearInterval(interval);
-  }, [code]);
+    const interval = setInterval(fetchCurrentQuestion, 2000);
+    return () => {
+      clearInterval(interval);
+      if (localTimer.current) {
+        clearInterval(localTimer.current);
+      }
+    };
+  }, [code, fetchCurrentQuestion]);
+
+  useEffect(() => {
+    if (questionData && !questionData.roundLocked && questionData.remainingTime > 0) {
+      if (localTimer.current) {
+        clearInterval(localTimer.current);
+      }
+      setDisplayTime(questionData.remainingTime);
+      localTimer.current = window.setInterval(() => {
+        setDisplayTime((prev) => {
+          if (prev <= 1) {
+            if (localTimer.current) {
+              clearInterval(localTimer.current);
+            }
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (localTimer.current) {
+        clearInterval(localTimer.current);
+      }
+    };
+  }, [questionData?.question.id, questionData?.roundLocked]);
 
   async function handleSubmitAnswer() {
     if (selectedOption === null || !questionData || hasAnswered.current) return;
 
     const playerId = sessionStorage.getItem('playerId');
-
     if (!playerId) {
       setError('Player não identificado');
       return;
@@ -129,8 +184,11 @@ export default function GamePage() {
       }
 
       hasAnswered.current = true;
-      answeredQuestionId.current = questionData.question.id;
       setAnswerResult(data);
+
+      if (data.roundLocked) {
+        setDisplayTime(0);
+      }
     } catch {
       setError('Erro ao enviar resposta');
     } finally {
@@ -140,7 +198,6 @@ export default function GamePage() {
 
   async function handleNextQuestion() {
     const playerId = sessionStorage.getItem('playerId');
-
     if (!playerId) {
       setError('Player não identificado');
       return;
@@ -200,10 +257,11 @@ export default function GamePage() {
 
   const playerId = typeof window !== 'undefined' ? sessionStorage.getItem('playerId') : null;
   const isHost = questionData.hostId === playerId;
-  const isFinished = questionData.sessionStatus === 'finished';
+  const currentStatus = questionData.sessionStatus;
   const { question, questionIndex, totalQuestions } = questionData;
+  const roundLocked = questionData.roundLocked || displayTime === 0 || (answerResult?.roundLocked ?? false);
 
-  if (isFinished) {
+  if (currentStatus === 'finished' || isFinished.current) {
     return (
       <main className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-[--color-background] to-orange-100">
         <div className="w-full max-w-lg">
@@ -226,7 +284,7 @@ export default function GamePage() {
             </h2>
 
             <div className="space-y-3">
-              {ranking ? ranking.map((player, index) => (
+              {ranking && ranking.length > 0 ? ranking.map((player, index) => (
                 <div
                   key={player.id}
                   className={`flex items-center gap-4 p-4 rounded-xl ${
@@ -294,12 +352,28 @@ export default function GamePage() {
                 style={{ width: `${((questionIndex + 1) / totalQuestions) * 100}%`, backgroundColor: '#FFF7ED' }}
               />
             </div>
+            <div className="flex items-center justify-between mt-3">
+              <span className="text-xs" style={{ color: '#FFF7ED' }}>
+                {questionData.answeredPlayers}/{questionData.totalPlayers} responderam
+              </span>
+              <div className={`text-lg font-bold font-mono px-3 py-1 rounded-lg ${
+                displayTime <= 5 ? 'bg-red-500 text-white' : 'bg-white/20 text-white'
+              }`}>
+                {displayTime}s
+              </div>
+            </div>
           </div>
 
           <div className="p-8">
             <h1 className="text-2xl font-bold text-center mb-8 leading-relaxed" style={{ color: '#431407' }}>
               {question.text}
             </h1>
+
+            {roundLocked && !answerResult && (
+              <div className="mb-6 p-4 rounded-xl text-center" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>
+                <p className="font-semibold">Tempo esgotado! Aguarde a próxima pergunta.</p>
+              </div>
+            )}
 
             <div className="grid gap-4">
               {question.options.map((option, index) => {
@@ -310,15 +384,16 @@ export default function GamePage() {
                 return (
                   <button
                     key={index}
-                    onClick={() => !answerResult && setSelectedOption(index)}
-                    disabled={!!answerResult}
+                    onClick={() => !answerResult && !roundLocked && setSelectedOption(index)}
+                    disabled={!!answerResult || roundLocked}
                     className={`
                       w-full p-5 rounded-xl border-2 text-left font-medium transition-all flex items-center gap-4
                       ${isCorrect ? 'bg-green-100 border-green-500' :
                         isWrong ? 'bg-red-100 border-red-500' :
                         isSelected ? 'bg-orange-100 border-[--color-primary]' :
                         'bg-white border-[--color-border] hover:bg-orange-50 hover:border-[--color-primary]/50'}
-                      ${!answerResult && 'cursor-pointer hover:shadow-md'}
+                      ${!answerResult && !roundLocked && 'cursor-pointer hover:shadow-md'}
+                      ${roundLocked && !answerResult && 'opacity-50 cursor-not-allowed'}
                     `}
                   >
                     <span className={`
@@ -330,7 +405,7 @@ export default function GamePage() {
                     `}>
                       {String.fromCharCode(65 + index)}
                     </span>
-                    <span className={`flex-1 ${isCorrect ? 'text-green-800' : isWrong ? 'text-red-800' : ''}`} style={{ color: isCorrect ? undefined : isWrong ? undefined : '#431407' }}>
+                    <span className="flex-1" style={{ color: isCorrect ? '#166534' : isWrong ? '#991B1B' : '#431407' }}>
                       {option}
                     </span>
                     {isCorrect && (
@@ -376,7 +451,7 @@ export default function GamePage() {
               </div>
             )}
 
-            {!answerResult && (
+            {!answerResult && !roundLocked && (
               <button
                 onClick={handleSubmitAnswer}
                 disabled={selectedOption === null || isSubmitting}
@@ -401,7 +476,13 @@ export default function GamePage() {
               </button>
             )}
 
-            {isHost && (
+            {roundLocked && !answerResult && (
+              <div className="w-full mt-6 py-4 px-6 rounded-xl font-semibold text-lg text-center" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>
+                Aguardando host avançar...
+              </div>
+            )}
+
+            {isHost && roundLocked && !answerResult && (
               <button
                 onClick={handleNextQuestion}
                 disabled={isAdvancing}
@@ -430,6 +511,12 @@ export default function GamePage() {
                   </>
                 )}
               </button>
+            )}
+
+            {!isHost && !roundLocked && !answerResult && (
+              <p className="text-center mt-4 text-sm" style={{ color: '#9A3412' }}>
+                Aguardando...
+              </p>
             )}
           </div>
         </div>

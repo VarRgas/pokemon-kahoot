@@ -36,7 +36,7 @@ export class JoinRoomUseCase {
       throw new Error('Game already started');
     }
 
-    const existingPlayers = await this.playerRepository.findByRoom(code);
+    const existingPlayers = await this.playerRepository.findByRoom(code.toString());
     const isDuplicate = existingPlayers.some(
       (p) => p.name.toLowerCase() === playerName.toLowerCase()
     );
